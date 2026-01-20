@@ -1,0 +1,82 @@
+import telebot
+import requests
+import random
+import time
+from bs4 import BeautifulSoup
+
+# Твій останній ключ
+TOKEN = '8580189887:AAEliBVWOZEIHVT-4KkIP3wIWWJGZ-f5H5g'
+bot = telebot.TeleBot(TOKEN)
+
+# Список IP для анонімності (Proxy)
+PROXIES = [
+    'http://45.152.188.243:3128', 'http://188.132.222.181:8080',
+    'http://193.233.9.167:80', 'http://80.240.26.151:1080'
+]
+
+# Список браузерів для маскування
+USER_AGENTS = [
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X)',
+    'Mozilla/5.0 (Linux; Android 10; SM-G960F)'
+]
+
+@bot.message_handler(commands=['start'])
+def start(message):
+    msg = "🛰 **OSINT ENGINE v7.0 АКТИВОВАНО**\n" \
+          "----------------------------------\n" \
+          "🌐 Анонімність: Proxy ON\n" \
+          "📸 Режим: Текст/Фото/Scan\n" \
+          "🔍 Глибина: Max (FB, IG, TG, LI, TT)"
+    bot.send_message(message.chat.id, msg, parse_mode='Markdown')
+
+@bot.message_handler(content_types=['photo', 'text'])
+def deep_search(message):
+    # Беремо запит з тексту або підпису до фото
+    query = message.caption if message.content_type == 'photo' else message.text
+    if not query: return
+
+    bot.send_message(message.chat.id, f"📡 **Починаю глибоку розвідку для:** `{query}`")
+
+    # Створюємо набір спеціальних запитів для різних платформ
+    targets = {
+        "Telegram": f"site:t.me {query}",
+        "Instagram": f"site:instagram.com {query}",
+        "Facebook": f"site:facebook.com {query}",
+        "TikTok": f"site:tiktok.com {query}",
+        "LinkedIn": f"site:linkedin.com {query}"
+    }
+
+    all_results = []
+    
+    try:
+        for platform, target_query in targets.items():
+            # На кожну платформу - новий IP та новий браузер
+            proxy = {'http': random.choice(PROXIES), 'https': random.choice(PROXIES)}
+            headers = {'User-Agent': random.choice(USER_AGENTS)}
+            url = f"https://www.google.com/search?q={target_query.replace(' ', '+')}"
+            
+            r = requests.get(url, headers=headers, proxies=proxy, timeout=12)
+            soup = BeautifulSoup(r.text, 'html.parser')
+            
+            # Витягуємо посилання
+            for a in soup.find_all('a', href=True):
+                href = a['href']
+                if "/url?q=" in href:
+                    link = href.split("/url?q=")[1].split("&sa=")[0]
+                    if "google" not in link and link not in all_results:
+                        all_results.append(f"🔹 {platform}: {link}")
+            
+            time.sleep(1) # Затримка проти антиспаму
+
+        if all_results:
+            # Розбиваємо результати, щоб не перевищити ліміт символів
+            final_msg = "✅ **ЦИФРОВИЙ СЛІД ЗНАЙДЕНО:**\n\n" + "\n\n".join(all_results[:10])
+            bot.send_message(message.chat.id, final_msg, disable_web_page_preview=True)
+        else:
+            bot.send_message(message.chat.id, "📭 Жодних даних у відкритих джерелах не знайдено.")
+
+    except Exception:
+        bot.send_message(message.chat.id, "⚠️ Мережева помилка (Proxy Down). Спробуйте ще раз.")
+
+bot.infinity_polling()
